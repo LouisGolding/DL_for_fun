@@ -1,0 +1,34 @@
+# =============================================================================
+# train_config.yaml — Centralised hyperparameters for  train_mnist_cw1.py
+# =============================================================================
+# Usage:  python train_mnist_cw1.py --config train_config.yaml
+#
+# Every key below maps directly to a field in the DEFAULTS dict.
+# CLI flags still override values set here.
+# =============================================================================
+
+# ---- Model ------------------------------------------------------------------
+model_name: cnn_v2            # cnn_v1 | cnn_v2 | mlp_v1
+
+# ---- Training ---------------------------------------------------------------
+epochs: 60
+batch_size: 128
+learning_rate: 0.001
+label_smoothing: 0.05         # 0 to disable
+
+# ---- Augmentation (CNN only) -----------------------------------------------
+use_augmentation: true        # false to disable on‑the‑fly augmentation
+
+# ---- Validation split -------------------------------------------------------
+val_split: 0.1                # fraction of training data held out
+use_mnist_test_as_val: false  # true → use official MNIST test set as val
+
+# ---- Callbacks --------------------------------------------------------------
+patience_es: 7                # EarlyStopping patience (epochs)
+patience_lr: 3                # ReduceLROnPlateau patience (epochs)
+lr_factor: 0.5                # LR reduction factor
+min_lr: 0.00001               # minimum learning rate
+
+# ---- Paths ------------------------------------------------------------------
+output_path: golding_cw1_tf218.h5
+checkpoint_path: best_model_tmp.h5
