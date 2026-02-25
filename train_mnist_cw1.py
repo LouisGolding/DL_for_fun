@@ -52,8 +52,8 @@ from models.mnist_cnn import get_model  # noqa: E402
 # Defaults (overridable via CLI or YAML)
 # ---------------------------------------------------------------------------
 DEFAULTS = dict(
-    model_name="cnn_v2",
-    epochs=60,
+    model_name="cnn_v3",
+    epochs=20,
     batch_size=128,
     learning_rate=1e-3,
     label_smoothing=0.05,

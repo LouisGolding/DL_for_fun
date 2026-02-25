@@ -1,9 +1,10 @@
 """
 Model factories for MNIST digit classification.
 
-Provides three architectures:
+Provides four architectures:
   - cnn_v1 : lightweight baseline CNN
-  - cnn_v2 : deeper CNN with double‑conv blocks + BatchNorm (recommended)
+  - cnn_v2 : deeper CNN with double‑conv blocks + BatchNorm
+  - cnn_v3 : lean CNN with L2 regularisation (recommended — lower overfit risk)
   - mlp_v1 : simple MLP baseline for ablation
 """
 
@@ -115,6 +116,142 @@ def build_cnn_v2(
 
 
 # ---------------------------------------------------------------------------
+# CNN v3 — Lean & regularised (recommended)
+# ---------------------------------------------------------------------------
+
+def build_cnn_v3(
+    input_shape=(28, 28, 1),
+    num_classes: int = 10,
+    dropout_conv: float = 0.25,
+    dropout_dense: float = 0.4,
+    l2_weight: float = 5e-5,
+    use_augmentation: bool = True,
+) -> models.Model:
+    """
+    Deep & narrow CNN — 6 conv layers across 3 blocks, designed to
+    resist overfitting while generalising well across digit sources.
+
+    Conv(16,3) → Conv(16,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Conv(32,3) → Conv(32,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Conv(64,3) → Conv(64,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Flatten → Dense(128, L2) → BN → Dropout(0.4) → Dense(10, softmax)
+
+    ~150 k params  (vs ~872 k for cnn_v2).
+    Key design choices:
+      • Deeper (6 conv layers, 3 blocks) → richer hierarchical features
+      • Narrower (16→32→64 filters) → far fewer params to memorise with
+      • 3 MaxPool stages: 28→14→7→3 → tiny spatial map before flatten
+      • L2 regularisation on every trainable kernel
+      • Designed to be trained for ~20 epochs (not 60)
+    """
+    reg = tf.keras.regularizers.l2(l2_weight)
+    inputs = layers.Input(shape=input_shape, name="input_image")
+
+    x = _augmentation_block(inputs, use_augmentation)
+
+    # Block 1 — 16 filters, 28→14
+    x = layers.Conv2D(16, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(16, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Block 2 — 32 filters, 14→7
+    x = layers.Conv2D(32, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(32, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Block 3 — 64 filters, 7→3
+    x = layers.Conv2D(64, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(64, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Compact classifier head
+    x = layers.Flatten()(x)
+    x = layers.Dense(128, activation="relu", kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.Dropout(dropout_dense)(x)
+    outputs = layers.Dense(num_classes, activation="softmax", name="predictions")(x)
+
+    return models.Model(inputs, outputs, name="cnn_v3")
+
+
+# ---------------------------------------------------------------------------
+# CNN v4 — Lean (~20 k params)
+# ---------------------------------------------------------------------------
+
+def build_cnn_v4(
+    input_shape=(28, 28, 1),
+    num_classes: int = 10,
+    dropout_conv: float = 0.25,
+    dropout_dense: float = 0.4,
+    l2_weight: float = 5e-5,
+    use_augmentation: bool = True,
+) -> models.Model:
+    """
+    Lean deep CNN — same 3‑block depth as cnn_v3 but with
+    smaller filter counts and a compact dense head.
+
+    Conv(8,3) → Conv(8,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Conv(16,3) → Conv(16,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Conv(24,3) → Conv(24,3) → BN → MaxPool(2) → Dropout(0.25) →
+    Flatten(216) → Dense(32, L2) → BN → Dropout(0.4) → Dense(10, softmax)
+
+    ~20 k params — sweet spot between capacity and overfit resistance.
+    """
+    reg = tf.keras.regularizers.l2(l2_weight)
+    inputs = layers.Input(shape=input_shape, name="input_image")
+
+    x = _augmentation_block(inputs, use_augmentation)
+
+    # Block 1 — 8 filters, 28→14
+    x = layers.Conv2D(8, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(8, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Block 2 — 16 filters, 14→7
+    x = layers.Conv2D(16, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(16, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Block 3 — 24 filters, 7→3
+    x = layers.Conv2D(24, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.Conv2D(24, (3, 3), activation="relu", padding="same",
+                       kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+    x = layers.Dropout(dropout_conv)(x)
+
+    # Compact classifier head
+    x = layers.Flatten()(x)
+    x = layers.Dense(32, activation="relu", kernel_regularizer=reg)(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.Dropout(dropout_dense)(x)
+    outputs = layers.Dense(num_classes, activation="softmax", name="predictions")(x)
+
+    return models.Model(inputs, outputs, name="cnn_v4")
+
+
+# ---------------------------------------------------------------------------
 # MLP v1 — Ablation baseline
 # ---------------------------------------------------------------------------
 
@@ -146,6 +283,8 @@ def build_mlp_v1(
 MODEL_REGISTRY = {
     "cnn_v1": build_cnn_v1,
     "cnn_v2": build_cnn_v2,
+    "cnn_v3": build_cnn_v3,
+    "cnn_v4": build_cnn_v4,
     "mlp_v1": build_mlp_v1,
 }
 
